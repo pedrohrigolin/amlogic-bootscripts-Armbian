@@ -18,7 +18,9 @@ Armbian images for Amlogic TV Boxes normally rely on secondary u-boot blobs to b
 
 > **Prerequisite:** the vendor u-boot must be running on eMMC. If your box was reflashed with a different bootloader, restore the stock Android image using the [Amlogic USB Burning Tool](https://androidmtk.com/download-amlogic-usb-burning-tool) before continuing.
 
-> **Mainline focus:** this project's scripts remove the Android variables from U-Boot. If you want to keep using Android, use the original autoscripts by devmfc, which this project is a fork of. Details in [Customizing `aml_autoscript`](#customizing-aml_autoscript).
+> **Mainline focus:** this branch's (`main`) scripts remove the Android variables from U-Boot. If you want to keep using Android (while still getting support for kernels larger than 32 MiB), use the [`android-friendly`](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/tree/android-friendly) branch. Details in [Customizing `aml_autoscript`](#customizing-aml_autoscript).
+
+> **Support for kernels > 32 MiB:** unlike the original scripts (limited to 32 MiB by the DTB load address at `0x04000000`), these scripts relocate the DTB to `0x0A000000` and update `gxl-fixup.scr`, opening a **48 MiB** kernel window (`Image` + `.bss`, with a **44 MiB** default limit for the `Image` file).
 
 ---
 
@@ -42,10 +44,10 @@ sudo dd if=Armbian_*.img of=/dev/sdX bs=4M status=progress conv=fsync
 
 Mount the FAT partition of the USB drive and replace the boot scripts with the modified ones, overwriting the existing files:
 
-- **[aml_autoscript](https://github.com/projetotvbox/amlogic-bootscripts-Armbian/blob/main/aml_autoscript)**
-- **[s905_autoscript](https://github.com/projetotvbox/amlogic-bootscripts-Armbian/blob/main/s905_autoscript)**
-- **[emmc_autoscript](https://github.com/projetotvbox/amlogic-bootscripts-Armbian/blob/main/emmc_autoscript)**
-- **[gxl-fixup.scr](https://github.com/projetotvbox/amlogic-bootscripts-Armbian/blob/main/gxl-fixup.scr)** *(only if your SoC is GXBB/S905 or GXL/S905X/W/L)*
+- **[aml_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/main/aml_autoscript)**
+- **[s905_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/main/s905_autoscript)**
+- **[emmc_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/main/emmc_autoscript)**
+- **[gxl-fixup.scr](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/main/gxl-fixup.scr)** *(only if your SoC is GXBB/S905 or GXL/S905X/W/L)*
 
 > **Compiling your own images or preparing multiple USB drives?** You can modify the `.img` file directly before flashing, avoiding the need to edit each drive individually. Mount the image with `losetup`:
 >
@@ -170,7 +172,7 @@ soc_fixup=gxl-
 
 This project's `aml_autoscript` is a **fork of devmfc's original code, focused on mainline Linux**. Besides setting the U-Boot variables needed to boot Armbian, it removes dozens of variables that only exist for Android (recovery, burning, Dolby Vision, A/B slots, etc.). This keeps the U-Boot environment clean, making debugging and understanding the code much easier.
 
-> ⚠️ **Android no longer boots from eMMC.** `bootcmd` becomes just `run start_autoscript` and the `storeboot` variable is removed. If you want to keep using Android, use the original autoscripts by **devmfc**. To go back to Android after running this script, restore the stock image with the [Amlogic USB Burning Tool](https://androidmtk.com/download-amlogic-usb-burning-tool).
+> ⚠️ **Android no longer boots from eMMC on this branch (`main`).** `bootcmd` becomes just `run start_autoscript` and the `storeboot` variable is removed. If you want to keep using Android, use the [`android-friendly`](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/tree/android-friendly) branch (which preserves Android boot and includes support for kernels larger than 32 MiB) or the original autoscripts by **devmfc** (limited to kernels up to 32 MiB). To go back to Android after running this script, restore the stock image with the [Amlogic USB Burning Tool](https://androidmtk.com/download-amlogic-usb-burning-tool).
 
 The editable source is `aml_autoscript.command`. The `aml_autoscript` file (no extension) is the compiled version, the one that goes on the boot partition.
 
@@ -343,7 +345,7 @@ This test filters out bad options, but does not prove an option is safe in `preb
 **❓ Untested:**
 - S905W2: Likely compatible but untested (not currently supported by Armbian kernel)
 
-All files and source files are available on [Github](https://github.com/projetotvbox/amlogic-bootscripts-Armbian).
+All files and source files are available on [Github](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian).
 
 ---
 
@@ -423,7 +425,9 @@ Optionally, you can keep the ability to load another `aml_autoscript` on future 
 
 ### `s905_autoscript` — The External Media Loader
 
-Runs every time the board powers on with a USB drive or SD card connected. It reads `armbianEnv.txt`, loads the Kernel, DTB, and Initrd into RAM, prepares the `bootargs`, and hands control to the Kernel to start the operating system.
+Runs every time the board powers on with a USB drive or SD card connected. It reads `armbianEnv.txt`, loads the Kernel (`0x02000000`), DTB (`0x0A000000`), and Initrd (`0x13000000`) into RAM, prepares the `bootargs`, and hands control to the Kernel to start the operating system.
+
+Relocating the DTB to `0x0A000000` (above the `secmon` reserved range, which reaches `0x083fffff` on SC2, and below GXL BL31 at `0x10000000`) opens a contiguous **48 MiB** window (`0x02000000–0x04ffffff`) for the kernel (`Image` + `.bss`). If the `Image` file exceeds `kernel_max_size` (default `0x2C00000` / **44 MiB**, leaving 4 MiB of headroom for `.bss`, overridable in `armbianEnv.txt`), the script prints a prominent warning on the serial console without blocking boot.
 
 ### `emmc_autoscript` — The Internal Storage Loader
 
@@ -440,7 +444,7 @@ Instead of compiling legacy-format kernels, the script solves this at runtime:
 3. Injects a valid CRC into the fake header (`cmd_hdr_crc`).
 4. Fires `bootm` — the bootloader sees the fake header, believes it's dealing with a valid `uImage`, and boots the modern Linux kernel normally.
 
-> **Restriction:** the Kernel file cannot exceed **32MB** in size.
+> **Restriction:** the Kernel window (`Image` file + `.bss`) is **48 MiB** (`0x02000000–0x04ffffff`, before the `secmon` reserved range at `0x05000000`), with a recommended default limit of **44 MiB** for the `Image` file on disk.
 
 This is why Step 6 instructs you to uncomment `soc_fixup=gxl-` for these SoCs: without this hack, the original bootloader would stall at boot.
 
