@@ -1,11 +1,10 @@
-# Amlogic Boot Scripts for Armbian
+# Amlogic Boot Scripts for Armbian (`android-friendly`)
 
 **Language / Idioma:** [🟢 English](README.en.md) | [Português](README.md)
 
 ## Table of Contents
 - [Overview](#overview)
 - [Setup](#setup)
-- [Customizing `aml_autoscript`](#customizing-aml_autoscript)
 - [Supported Devices](#supported-devices)
 - [Troubleshooting — Running `aml_autoscript` Manually](#troubleshooting--running-aml_autoscript-manually)
 - [How It Works Internally](#how-it-works-internally)
@@ -18,7 +17,9 @@ Armbian images for Amlogic TV Boxes normally rely on secondary u-boot blobs to b
 
 > **Prerequisite:** the vendor u-boot must be running on eMMC. If your box was reflashed with a different bootloader, restore the stock Android image using the [Amlogic USB Burning Tool](https://androidmtk.com/download-amlogic-usb-burning-tool) before continuing.
 
-> **Mainline focus:** this branch's (`main`) scripts remove the Android variables from U-Boot. If you want to keep using Android (while still getting support for kernels larger than 32 MiB), use the [`android-friendly`](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/tree/android-friendly) branch. Details in [Customizing `aml_autoscript`](#customizing-aml_autoscript).
+> **`android-friendly` branch:** this version is designed to **keep Android support**, leaving it able to boot normally from eMMC. To achieve this, **minimal modifications** are made to the U-Boot environment — only what is necessary to let mainline Linux boot (without removing Android variables and **without custom bootlogo support**).
+>
+> 💡 **Using mainline Linux exclusively on the box?** It is strongly recommended to use the [`main`](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/tree/main) branch, built for mainline-only use (clean U-Boot environment, custom bootlogo support, and HDMI/CVBS display options).
 
 > **Support for kernels > 32 MiB:** unlike the original scripts (limited to 32 MiB by the DTB load address at `0x04000000`), these scripts relocate the DTB to `0x0A000000` and update `gxl-fixup.scr`, opening a **48 MiB** kernel window (`Image` + `.bss`, with a **44 MiB** default limit for the `Image` file).
 
@@ -44,10 +45,10 @@ sudo dd if=Armbian_*.img of=/dev/sdX bs=4M status=progress conv=fsync
 
 Mount the FAT partition of the USB drive and replace the boot scripts with the modified ones, overwriting the existing files:
 
-- **[aml_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/main/aml_autoscript)**
-- **[s905_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/main/s905_autoscript)**
-- **[emmc_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/main/emmc_autoscript)**
-- **[gxl-fixup.scr](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/main/gxl-fixup.scr)** *(only if your SoC is GXBB/S905 or GXL/S905X/W/L)*
+- **[aml_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/android-friendly/aml_autoscript)**
+- **[s905_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/android-friendly/s905_autoscript)**
+- **[emmc_autoscript](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/android-friendly/emmc_autoscript)**
+- **[gxl-fixup.scr](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/blob/android-friendly/gxl-fixup.scr)** *(only if your SoC is GXBB/S905 or GXL/S905X/W/L)*
 
 > **Compiling your own images or preparing multiple USB drives?** You can modify the `.img` file directly before flashing, avoiding the need to edit each drive individually. Mount the image with `losetup`:
 >
@@ -164,173 +165,7 @@ soc_fixup=gxl-
 4. Power on the box and keep holding for approximately **7 seconds**.
 5. If everything is correct, Armbian will boot with a mainline kernel — without any secondary u-boot blobs.
 
-> The first time, holding reset is what makes `aml_autoscript` run and write the new variables. After that, the box looks for SD → USB → eMMC on its own. If reset has no effect, see [Troubleshooting](#troubleshooting--running-aml_autoscript-manually).
-
----
-
-## Customizing `aml_autoscript`
-
-This project's `aml_autoscript` is a **fork of devmfc's original code, focused on mainline Linux**. Besides setting the U-Boot variables needed to boot Armbian, it removes dozens of variables that only exist for Android (recovery, burning, Dolby Vision, A/B slots, etc.). This keeps the U-Boot environment clean, making debugging and understanding the code much easier.
-
-> ⚠️ **Android no longer boots from eMMC on this branch (`main`).** `bootcmd` becomes just `run start_autoscript` and the `storeboot` variable is removed. If you want to keep using Android, use the [`android-friendly`](https://github.com/pedrohrigolin/amlogic-bootscripts-Armbian/tree/android-friendly) branch (which preserves Android boot and includes support for kernels larger than 32 MiB) or the original autoscripts by **devmfc** (limited to kernels up to 32 MiB). To go back to Android after running this script, restore the stock image with the [Amlogic USB Burning Tool](https://androidmtk.com/download-amlogic-usb-burning-tool).
-
-The editable source is `aml_autoscript.command`. The `aml_autoscript` file (no extension) is the compiled version, the one that goes on the boot partition.
-
-> **Any change only takes effect after you recompile the script and run it again on the box** (by holding reset, or manually via serial console — see the troubleshooting section). The variables are only written by `saveenv` at the end of the run.
-
-### Workflow for testing your changes
-
-1. Edit `aml_autoscript.command`.
-2. [Recompile the script](#recompiling-the-script).
-3. Copy the generated `aml_autoscript` to the root of the USB drive's FAT partition.
-4. Run it on the box in one of two ways:
-   - **Reset button**, as in [Step 7](#step-7--boot-from-usb). The first time, this works with the factory U-Boot; afterwards, it only works if you have [re-enabled the button](#reusing-another-aml_autoscript).
-   - **Manually, over the serial console**, as in [Running `aml_autoscript` Manually](#troubleshooting--running-aml_autoscript-manually).
-
-> 💡 **Tip:** while you are creating or tweaking a custom `aml_autoscript`, **keep the reset button enabled**. That way you can test without needing the serial console on every attempt. Only once you have the final version, and if you want to, disable the button.
-
----
-
-### Recompiling the script
-
-```bash
-sudo apt install u-boot-tools   # provides mkimage (Debian/Ubuntu)
-mkimage -C none -A arm -T script -d aml_autoscript.command aml_autoscript
-```
-
-Copy the generated `aml_autoscript` to the FAT boot partition, overwriting the existing one.
-
----
-
-### Reusing another `aml_autoscript`
-
-By default, this feature comes **disabled**: U-Boot no longer looks for a new `aml_autoscript` at power-on, which keeps boot simpler and more predictable.
-
-> 💡 **If you are going to customize `aml_autoscript`, enable this option from your first custom version** and only disable it once you have the final version. To disable it again, recompile with those lines commented out and the `setenv update` line active (the repository default).
-
-To re-enable it, edit `aml_autoscript.command`: **uncomment** the four lines in the indicated block and **comment out** the `setenv update` line right below it.
-
-```bash
-# Uncomment these lines:
-setenv check_update_button ${upgrade_key}
-setenv update 'run load_aml_autoscript'
-setenv load_aml_autoscript 'if mmcinfo; then if fatload mmc 0 1020000 aml_autoscript; then autoscr 1020000; fi; fi; if usb start; then for usbdev in 0 1 2 3; do if fatload usb ${usbdev} 1020000 aml_autoscript; then autoscr 1020000; fi; done; fi'
-setenv bootcmd 'run check_update_button; run start_autoscript'
-
-# And comment out this one (further down in the file):
-#setenv update
-```
-
-With this, `bootcmd` checks the reset button again and `load_aml_autoscript` looks for an `aml_autoscript` on SD and USB. Recompile and run the script to apply.
-
----
-
-### U-Boot bootlogo on mainline Linux
-
-`aml_autoscript` injects a bootlogo function into U-Boot, something normally only Android provides. The logo shows as soon as the box powers on, before the kernel loads.
-
-All you need to do is place a file named **`bootlogo.bmp`** on **partition 1 (the FAT boot partition)** of the media. U-Boot looks for the file in this order and uses the first one found:
-
-1. USB drive (ports 0 to 3)
-2. SD card
-3. eMMC
-
-If no file is found, the box simply boots without a logo. To use a different name, change the `bootlogo_filename` variable in `aml_autoscript.command` (without the `.bmp` extension) and recompile.
-
-**Accepted format**
-
-The box's U-Boot only displays BMPs in a specific format. In most cases it is this one (RGB565, 16 bits):
-
-```bash
-file bootlogo.bmp
-# bootlogo.bmp: PC bitmap, Windows 3.x format, 320 x 388 x 16, 3 compression, image size 248320, cbSize 248386, bits offset 66
-```
-
-**Converting a PNG or JPEG to the correct format**
-
-```bash
-ffmpeg -i bootlogo.png -pix_fmt rgb565 -compression_level 0 bootlogo.bmp
-```
-
-> ⚠️ **This format is the most common, not a guaranteed standard.** Each U-Boot may have its own quirks (resolution, color depth, etc.). If the logo does not show or looks distorted, you will need to adapt the conversion to your case — there is no single solution that covers every box.
-
----
-
-### Showing the bootlogo on CVBS output
-
-By default, the bootlogo is shown over HDMI only. If your box has a CVBS (composite video) output, you can enable it:
-
-1. In `aml_autoscript.command`, change:
-   ```bash
-   setenv cvbs_boot 0
-   ```
-   to:
-   ```bash
-   setenv cvbs_boot 1
-   ```
-2. [Recompile the script](#recompiling-the-script).
-3. Copy the new `aml_autoscript` to the boot partition and run it again on the box.
-
-> ⚠️ **CVBS video standard.** `aml_autoscript` ships with the mode set to `480cvbs` (525 lines / 60 Hz), the format accepted in Brazil and the United States:
->
-> ```bash
-> setenv cvbsmode 480cvbs
-> ```
->
-> If your TV uses a 625-line / 50 Hz standard (common in Europe, for example), change it to `576cvbs`, recompile, and run the script again:
->
-> ```bash
-> setenv cvbsmode 576cvbs
-> ```
-
----
-
-### Background color before the bootlogo (blue or green screen)
-
-Depending on the firmware, some boxes show a background color between video initialization and the logo being displayed, while U-Boot searches for `bootlogo.bmp`. In testing, the default (Option A) worked well on the **HTV H8** and the **ATV A5**. The **BTV B9**, however, showed a **green** screen with the default and needed a different variant. And that B9 variant, when used on the A5, produced a **blue** screen: what fixes one box can make another worse.
-
-`aml_autoscript.command` ships with four `init_display` variants (options **A**, **B**, **C**, and **D**). All of them still run `osd open; osd clear` before displaying the logo (inside `logo_show`). The difference is whether the OSD is **also** opened and cleared before and/or after `vout`:
-
-| Option | When the OSD is opened and cleared |
-|--------|------------------------------------|
-| A *(default)* | Only in `logo_show` |
-| B | Before `vout` |
-| C | After `vout` |
-| D | Before and after `vout` |
-
-> ⚠️ **This was discovered through empirical testing, not by analyzing the U-Boot source code.** Behavior depends on each box's firmware: what fixes one may change nothing on another. No single option works on every box.
-
-One (unconfirmed) hypothesis is that `osd clear` only zeroes the OSD framebuffer, leaving it transparent instead of black, and the color you see is the video pipeline's background, defined by the vendor's U-Boot. That is why no OSD command solves this portably.
-
-**How to pick the option for your box**
-
-1. Start with **Option A**, the default.
-2. If the background color bothers you, try **B** and then **C**.
-3. **D** is only worth trying if neither of the others helps, or if the result varies between boots.
-4. If an option does not improve anything, go back to A.
-
-To switch, edit `aml_autoscript.command`, leave **only one** option uncommented, [recompile](#recompiling-the-script), and run the script again.
-
-**Testing an option before adopting it**
-
-Typing long commands straight into the U-Boot prompt tends to cause errors. Instead, create a test autoscript, for example `test_autoscript.command`, containing the `init_display` you want to try:
-
-```bash
-setenv init_display '<content of the chosen option>'
-run init_display
-```
-
-[Compile](#recompiling-the-script) the script (`mkimage -C none -A arm -T script -d test_autoscript.command test_autoscript`), copy `test_autoscript` to the root of the USB drive, and run it in one of two ways:
-
-- **Manually, over the serial console** (see [Running `aml_autoscript` Manually](#troubleshooting--running-aml_autoscript-manually)), swapping the file name:
-  ```bash
-  usb start
-  fatload usb 0 $loadaddr test_autoscript
-  autoscr $loadaddr
-  ```
-- **With the reset button:** the button loads a file named `aml_autoscript`, so in that case the compiled file must have that name, and the button must be enabled (see [Reusing another `aml_autoscript`](#reusing-another-aml_autoscript)).
-
-This test filters out bad options, but does not prove an option is safe in `preboot`, which may behave differently from a script run after U-Boot has booted.
+> The first time, holding reset is what makes `aml_autoscript` run and write the new variables. After that, the box looks for SD → USB → eMMC on its own; if no bootable Armbian media is found, it runs the original `bootcmd` and boots Android normally. If reset has no effect, see [Troubleshooting](#troubleshooting--running-aml_autoscript-manually).
 
 ---
 
@@ -363,7 +198,7 @@ All files and source files are available on [Github](https://github.com/pedrohri
 
 ### 🔒 Back Up eMMC Before Anything Else
 
-`aml_autoscript` wipes the factory U-Boot environment (`defenv`) and removes the Android variables. If there is any chance you will want to go back, back up first (from an ARM Linux system running from the USB drive):
+Although this branch (`android-friendly`) preserves the Android U-Boot environment, backing up the eMMC before making changes is still good practice (from an ARM Linux system running from the USB drive):
 
 ```bash
 # Compressed backup (a 16GB backup becomes 2-4GB)
@@ -415,15 +250,17 @@ For those who want to understand what happens under the hood — the role of eac
 
 ### `aml_autoscript` — The Route Injector
 
-Runs **only once** per installation, at the moment you force recovery mode (by holding the reset button while powering on) or run it manually over the serial console. Since the variables are written with `saveenv`, the result persists across later boots. In order, it:
+Runs **only once** per installation, at the moment you force recovery mode (by holding the reset button while powering on) or run it manually over the serial console. Since the variables are written with `saveenv`, the result persists across later boots. On this branch (`android-friendly`), it makes only the minimal changes needed to keep Android intact:
 
-1. **Restores the factory environment** (`defenv`, `env default -a`, and `saveenv`), starting from a clean base.
-2. **Defines the new boot route** (`start_autoscript`): SD card → USB → eMMC, redirecting the flow to the scripts below. `bootcmd` becomes just `run start_autoscript`, without Android's `storeboot`.
-3. **Sets up the bootlogo and video output** (`init_display`, run from `preboot`): picks the output mode (HDMI or CVBS), looks for `bootlogo.bmp` on USB, SD, and eMMC, and displays it. The position of `osd open; osd clear` relative to `vout` can be adjusted in four variants (A to D), explained in [Background color before the bootlogo](#background-color-before-the-bootlogo-blue-or-green-screen).
-4. **Removes the Android variables** (recovery, burning, Dolby Vision, networking, A/B slots, etc.), keeping the environment lean.
-5. **Saves everything** with `saveenv` and calls `run start_autoscript` to start booting immediately.
+1. **Defines the new boot route** (`start_autoscript`): SD card → USB → eMMC, redirecting the flow to the scripts below without wiping the factory environment (`defenv`) or removing Android variables.
+2. **Preserves the vendor's original `bootcmd`:** on first run, it saves the existing `bootcmd` into `bootcmd_orig` and sets `bootcmd` to `run start_autoscript; run bootcmd_orig`. Armbian tries to boot first and, if no bootable media is found, Android boots normally. (Guarding `bootcmd_orig` allows safely re-running `aml_autoscript` without duplicating entries.)
+3. **Sets `bootdelay 1` and `upgrade_step 2`**, saves everything with `saveenv`, and calls `run start_autoscript` to start booting immediately.
 
-Optionally, you can keep the ability to load another `aml_autoscript` on future boots, as explained in [Reusing another `aml_autoscript`](#reusing-another-aml_autoscript).
+This version does not include custom bootlogo support. To recompile after editing `aml_autoscript.command`:
+
+```bash
+mkimage -C none -A arm -T script -d aml_autoscript.command aml_autoscript
+```
 
 ### `s905_autoscript` — The External Media Loader
 
