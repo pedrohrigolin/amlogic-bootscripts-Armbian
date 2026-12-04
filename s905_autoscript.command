@@ -5,15 +5,25 @@
 #
 # Armbian boot script modified for Amlogic vendor u-boot by devmfc
 
+# Memory map (physical). Reserved ranges taken from dmesg on GXL, G12A, SM1 and SC2:
+#   0x00000000-0x00ffffff  hwrom (GXL)
+#   0x01080000             scriptaddr (armbianEnv.txt, overlays, fixup scripts)
+#   0x02000000-0x04ffffff  kernel Image, 48 MiB max (file size + .bss)
+#   0x05000000-0x083fffff  firmware (secmon), DO NOT TOUCH (SC2 is the largest)
+#   0x0a000000             DTB (fdt_addr_r)
+#   0x10000000-0x101fffff  BL31 on GXL, DO NOT TOUCH
+#   0x13000000             initrd
+
 test "${devtype}" = "" && setenv devtype "usb"
 test "${devnum}" = "" && setenv devnum 0
 
 setenv scriptaddr "0x01080000"
 setenv kernel_addr_r "0x02000000"
-setenv fdt_addr_r "0x04000000"
-setenv dtb_mem_addr "0x04000000"
+setenv fdt_addr_r "0x0A000000"
+setenv dtb_mem_addr ""
 setenv initrd_loadaddr "0x13000000"
-setenv cmd_do_boot booti ${kernel_addr_r} ${initrd_loadaddr} ${fdt_addr_r}
+setenv kernel_max_size "0x2C00000"
+setenv cmd_do_boot 'booti ${kernel_addr_r} ${initrd_loadaddr} ${fdt_addr_r}'
 
 setenv overlay_error "false"
 # default values
@@ -30,6 +40,9 @@ if test -e ${devtype} ${devnum} ${prefix}armbianEnv.txt; then
 	fatload ${devtype} ${devnum} ${scriptaddr} ${prefix}armbianEnv.txt
 	env import -t ${scriptaddr} ${filesize}
 fi
+
+# keep dtb_mem_addr in sync with fdt_addr_r unless overridden in armbianEnv.txt
+test "${dtb_mem_addr}" = "" && setenv dtb_mem_addr "${fdt_addr_r}"
 
 if test "${console}" = "display"; then setenv consoleargs "console=tty1"; fi
 if test "${console}" = "serial"; then setenv consoleargs "console=ttyAML0,115200"; fi
@@ -48,6 +61,14 @@ if test "${docker_optimizations}" = "on"; then setenv bootargs "${bootargs} cgro
 
 fatload ${devtype} ${devnum} ${initrd_loadaddr} ${prefix}uInitrd
 fatload ${devtype} ${devnum} ${kernel_addr_r} ${prefix}Image
+if itest ${filesize} -gt ${kernel_max_size}; then
+	echo ""
+	echo "================ WARNING!!!! ================"
+	echo "Kernel Image (0x${filesize} bytes) exceeds max supported size (${kernel_max_size} / 44 MiB default)"
+	echo "Boot will continue, but memory overlap or crash may occur!"
+	echo "============================================="
+	echo ""
+fi
 fatload ${devtype} ${devnum} ${fdt_addr_r} ${prefix}dtb/${fdtfile}
 
 fdt addr ${fdt_addr_r}
