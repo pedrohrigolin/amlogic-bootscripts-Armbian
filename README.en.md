@@ -358,7 +358,7 @@ All files and source files are available on [Github](https://github.com/pedrohri
 ### Prerequisites
 
 - **Serial TTL adapter (3.3V UART):** ⚠️ **Use 3.3V only. 5V will damage the device.** Requires soldering TX/RX/GND pads on the board.
-- **Serial terminal software:** PuTTY, Minicom, or picocom.
+- **Serial terminal software:** PuTTY, Minicom, picocom, or the [picocom-launcher](https://github.com/pedrohrigolin/picocom-launcher) wrapper.
 - **A USB drive formatted as FAT32** with the `aml_autoscript` file in its root.
 
 ### 🔒 Back Up eMMC Before Anything Else
@@ -386,6 +386,8 @@ picocom -b 115200 /dev/ttyUSB0
 # or:
 minicom -D /dev/ttyUSB0 -b 115200
 ```
+
+> 💡 As a more convenient alternative on Linux, you can also use [picocom-launcher](https://github.com/pedrohrigolin/picocom-launcher), a wrapper for `picocom`.
 
 ### Step 3 — Interrupt U-Boot
 
