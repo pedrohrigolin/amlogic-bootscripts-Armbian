@@ -1,3 +1,5 @@
+echo "=== [aml_autoscript] Applying U-Boot environment (mainline-only) ==="
+
 # Fallbacks
 defenv
 env default -a
