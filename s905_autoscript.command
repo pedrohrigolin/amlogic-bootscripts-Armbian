@@ -17,6 +17,8 @@
 test "${devtype}" = "" && setenv devtype "usb"
 test "${devnum}" = "" && setenv devnum 0
 
+echo "=== [s905_autoscript] Running from ${devtype} ${devnum} (48 MiB window) ==="
+
 setenv scriptaddr "0x01080000"
 setenv kernel_addr_r "0x02000000"
 setenv fdt_addr_r "0x0A000000"

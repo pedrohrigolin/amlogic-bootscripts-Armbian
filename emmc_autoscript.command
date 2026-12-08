@@ -17,6 +17,8 @@
 test "${devtype}" = "" && setenv devtype "mmc"
 test "${devnum}" = "" && setenv devnum 1
 
+echo "=== [emmc_autoscript] Running from eMMC (${devtype} ${devnum}, 48 MiB window) ==="
+
 setenv scriptaddr "0x01080000"
 setenv kernel_addr_r "0x02000000"
 setenv fdt_addr_r "0x0A000000"
